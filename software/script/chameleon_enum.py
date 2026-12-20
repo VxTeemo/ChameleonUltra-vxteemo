@@ -39,7 +39,7 @@ class Command(enum.IntEnum):
     DELETE_SLOT_SENSE_TYPE = 1024
 
     GET_BATTERY_INFO = 1025
-    GET_BATTERY_INFO_EX = 1041
+    GET_BATTERY_INFO_EX = 1043
 
     GET_BUTTON_PRESS_CONFIG = 1026
     SET_BUTTON_PRESS_CONFIG = 1027
@@ -63,6 +63,14 @@ class Command(enum.IntEnum):
 
     GET_LONG_PRESS_THRESHOLD = 1041
     SET_LONG_PRESS_THRESHOLD = 1042
+    GET_POLLING_ENABLE = 1044
+    SET_POLLING_ENABLE = 1045
+    GET_POLLING_INTERVAL = 1046
+    SET_POLLING_INTERVAL = 1047
+    GET_AB_REBOOT_ENABLE = 1048
+    SET_AB_REBOOT_ENABLE = 1049
+    GET_SLOT_POLLING_SKIP = 1050
+    SET_SLOT_POLLING_SKIP = 1051
 
     HF14A_SCAN = 2000
     MF1_DETECT_SUPPORT = 2001
@@ -271,6 +279,14 @@ class SlotNumber(enum.IntEnum):
     SLOT_6 = 6
     SLOT_7 = 7
     SLOT_8 = 8
+    SLOT_9 = 9
+    SLOT_10 = 10
+    SLOT_11 = 11
+    SLOT_12 = 12
+    SLOT_13 = 13
+    SLOT_14 = 14
+    SLOT_15 = 15
+    SLOT_16 = 16
 
     @staticmethod
     def to_fw(index: int):  # can be int or SlotNumber
@@ -615,6 +631,8 @@ class ButtonPressFunction(enum.IntEnum):
     CLONE = 3
     BATTERY = 4
     FIELDGEN = 5
+    TOGGLEPOLLING = 6
+    ENTERDFU = 7
 
     def __str__(self):
         if self == ButtonPressFunction.NONE:
@@ -629,6 +647,10 @@ class ButtonPressFunction(enum.IntEnum):
             return "Show Battery Level"
         elif self == ButtonPressFunction.FIELDGEN:
             return "Toggle NFC Field Generator"
+        elif self == ButtonPressFunction.TOGGLEPOLLING:
+            return "Toggle auto slot polling"
+        elif self == ButtonPressFunction.ENTERDFU:
+            return "Enter DFU mode"
         return "None"
 
 

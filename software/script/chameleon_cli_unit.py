@@ -6715,8 +6715,8 @@ class HWSlotList(DeviceRequiredUnit):
             maxnamelength = m if m > maxnamelength else maxnamelength
             slotnames.append({"hf": hfn, "lf": lfn})
 
-        for slot in SlotNumber:
-            fwslot = SlotNumber.to_fw(slot)
+        for fwslot in range(len(slotinfo)):
+            slot = SlotNumber.from_fw(fwslot)
             status = f"({color_string((CG, 'active'))})" if slot == selected else ""
             try:
                 hf_tag_type = TagSpecificType(slotinfo[fwslot]["hf"])
@@ -7258,8 +7258,9 @@ class HWSlotOpenAll(DeviceRequiredUnit):
         hf_type = TagSpecificType.MIFARE_1024
         lf_type = TagSpecificType.EM410X
 
-        # set all slot
-        for slot in SlotNumber:
+        # set all slots reported by firmware (8 official, 16 fork)
+        slot_count = len(self.cmd.get_slot_info())
+        for slot in [SlotNumber.from_fw(i) for i in range(slot_count)]:
             print(f" Slot {slot} setting...")
             # first to set tag type
             self.cmd.set_slot_tag_type(slot, hf_type)
@@ -7661,6 +7662,147 @@ class HWSettingsLongPressThreshold(DeviceRequiredUnit):
         else:
             current = self.cmd.get_long_press_threshold()
             print(f"Current long press threshold: {current} ms")
+
+
+@hw_settings.command("polling")
+class HWSettingsPolling(DeviceRequiredUnit):
+    def args_parser(self) -> ArgumentParserNoExit:
+        parser = ArgumentParserNoExit()
+        parser.description = "Get or set auto slot polling"
+        action_group = parser.add_mutually_exclusive_group()
+        action_group.add_argument(
+            "-e", "--enable", action="store_true", help="Enable auto slot polling"
+        )
+        action_group.add_argument(
+            "-d", "--disable", action="store_true", help="Disable auto slot polling"
+        )
+        parser.add_argument(
+            "-i",
+            "--interval",
+            type=int,
+            required=False,
+            help="Polling interval in milliseconds (100-5000)",
+            metavar="MS",
+        )
+        return parser
+
+    def on_exec(self, args: argparse.Namespace):
+        if args.interval is not None:
+            if args.interval < 100 or args.interval > 5000:
+                print(
+                    color_string(
+                        (CR, "Error: polling interval must be between 100 and 5000 ms.")
+                    )
+                )
+                return
+            self.cmd.set_polling_interval(args.interval)
+            print(f"Polling interval set to {args.interval} ms.")
+        if args.enable:
+            self.cmd.set_polling_enable(True)
+            print("Auto slot polling enabled.")
+        elif args.disable:
+            self.cmd.set_polling_enable(False)
+            print("Auto slot polling disabled.")
+        enabled = self.cmd.get_polling_enable()
+        interval = self.cmd.get_polling_interval()
+        state = (
+            color_string((CG, "enabled"))
+            if enabled
+            else color_string((CR, "disabled"))
+        )
+        print(f" - Auto polling: {state}")
+        print(f" - Polling interval: {interval} ms")
+
+
+@hw_settings.command("abreboot")
+class HWSettingsAbReboot(DeviceRequiredUnit):
+    def args_parser(self) -> ArgumentParserNoExit:
+        parser = ArgumentParserNoExit()
+        parser.description = "Get or set A+B long-press soft reboot"
+        action_group = parser.add_mutually_exclusive_group()
+        action_group.add_argument(
+            "-e", "--enable", action="store_true", help="Enable A+B soft reboot"
+        )
+        action_group.add_argument(
+            "-d", "--disable", action="store_true", help="Disable A+B soft reboot"
+        )
+        return parser
+
+    def on_exec(self, args: argparse.Namespace):
+        if args.enable:
+            self.cmd.set_ab_reboot_enable(True)
+        elif args.disable:
+            self.cmd.set_ab_reboot_enable(False)
+        enabled = self.cmd.get_ab_reboot_enable()
+        state = (
+            color_string((CG, "enabled"))
+            if enabled
+            else color_string((CR, "disabled"))
+        )
+        print(f" - A+B long-press soft reboot: {state}")
+
+
+@hw_settings.command("pollingskip")
+class HWSettingsPollingSkip(DeviceRequiredUnit):
+    def args_parser(self) -> ArgumentParserNoExit:
+        parser = ArgumentParserNoExit()
+        parser.description = (
+            "Get or set slots skipped by auto polling "
+            "(16-bit mask, bit N = slot N+1)"
+        )
+        action_group = parser.add_mutually_exclusive_group()
+        action_group.add_argument(
+            "-m",
+            "--mask",
+            type=lambda x: int(x, 0),
+            metavar="MASK",
+            help="Bitmask (decimal or 0x hex); a set bit skips that slot",
+        )
+        action_group.add_argument(
+            "-s",
+            "--skip",
+            nargs="+",
+            type=int,
+            metavar="SLOT",
+            help="Slot number(s) 1-16 to skip",
+        )
+        action_group.add_argument(
+            "-c", "--clear", action="store_true", help="Do not skip any slot"
+        )
+        return parser
+
+    def on_exec(self, args: argparse.Namespace):
+        mask = None
+        if args.mask is not None:
+            if args.mask < 0 or args.mask > 0xFFFF:
+                print(
+                    color_string(
+                        (CR, "Error: mask must be between 0x0000 and 0xFFFF.")
+                    )
+                )
+                return
+            mask = args.mask
+        elif args.skip is not None:
+            mask = 0
+            for slot in args.skip:
+                if slot < 1 or slot > 16:
+                    print(
+                        color_string(
+                            (CR, f"Error: slot must be between 1 and 16, got {slot}.")
+                        )
+                    )
+                    return
+                mask |= 1 << (slot - 1)
+        elif args.clear:
+            mask = 0
+        if mask is not None:
+            self.cmd.set_slot_polling_skip(mask)
+            print(f"Slot polling skip mask set to 0x{mask:04X}.")
+        current = self.cmd.get_slot_polling_skip()
+        skipped = [str(i + 1) for i in range(16) if current & (1 << i)]
+        skipped_text = ", ".join(skipped) if skipped else "none"
+        print(f" - Skip mask: 0x{current:04X}")
+        print(f" - Skipped slots: {skipped_text}")
 
 
 @hw.command("raw")

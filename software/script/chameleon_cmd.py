@@ -1418,7 +1418,7 @@ class ChameleonCMD:
         i = 0
         slot_index = 0
 
-        while i < len(resp.data) and slot_index < 8:
+        while i < len(resp.data) and slot_index < 16:
             slot_names = {'hf': '', 'lf': ''}
 
             if i < len(resp.data):
@@ -1894,6 +1894,79 @@ class ChameleonCMD:
         """
         data = struct.pack('!H', duration)
         return self.device.send_cmd_sync(Command.SET_LONG_PRESS_THRESHOLD, data)
+
+    @expect_response(Status.SUCCESS)
+    def get_polling_enable(self):
+        """
+        Get auto slot polling enable state
+        """
+        resp = self.device.send_cmd_sync(Command.GET_POLLING_ENABLE)
+        if resp.status == Status.SUCCESS:
+            resp.parsed, = struct.unpack('!?', resp.data)
+        return resp
+
+    @expect_response(Status.SUCCESS)
+    def set_polling_enable(self, enabled: bool):
+        """
+        Enable or disable auto slot polling
+        """
+        data = struct.pack('!B', 1 if enabled else 0)
+        return self.device.send_cmd_sync(Command.SET_POLLING_ENABLE, data)
+
+    @expect_response(Status.SUCCESS)
+    def get_polling_interval(self):
+        """
+        Get polling interval in milliseconds
+        """
+        resp = self.device.send_cmd_sync(Command.GET_POLLING_INTERVAL)
+        if resp.status == Status.SUCCESS:
+            resp.parsed, = struct.unpack('!H', resp.data)
+        return resp
+
+    @expect_response(Status.SUCCESS)
+    def set_polling_interval(self, interval_ms: int):
+        """
+        Set polling interval in milliseconds (100-5000)
+        """
+        data = struct.pack('!H', interval_ms)
+        return self.device.send_cmd_sync(Command.SET_POLLING_INTERVAL, data)
+
+    @expect_response(Status.SUCCESS)
+    def get_ab_reboot_enable(self):
+        """
+        Get A+B long-press soft reboot enable state
+        """
+        resp = self.device.send_cmd_sync(Command.GET_AB_REBOOT_ENABLE)
+        if resp.status == Status.SUCCESS:
+            resp.parsed, = struct.unpack('!?', resp.data)
+        return resp
+
+    @expect_response(Status.SUCCESS)
+    def set_ab_reboot_enable(self, enabled: bool):
+        """
+        Enable or disable A+B long-press soft reboot
+        """
+        data = struct.pack('!B', 1 if enabled else 0)
+        return self.device.send_cmd_sync(Command.SET_AB_REBOOT_ENABLE, data)
+
+    @expect_response(Status.SUCCESS)
+    def get_slot_polling_skip(self):
+        """
+        Get 16-bit mask of slots skipped by auto polling (bit N = slot N+1)
+        """
+        resp = self.device.send_cmd_sync(Command.GET_SLOT_POLLING_SKIP)
+        if resp.status == Status.SUCCESS:
+            resp.parsed, = struct.unpack('!H', resp.data)
+        return resp
+
+    @expect_response(Status.SUCCESS)
+    def set_slot_polling_skip(self, mask: int):
+        """
+        Set 16-bit mask of slots skipped by auto polling (bit N = slot N+1)
+        """
+        data = struct.pack('!H', mask)
+        return self.device.send_cmd_sync(Command.SET_SLOT_POLLING_SKIP, data)
+
     def seos_read_emu_data(self):
         resp = self.device.send_cmd_sync(Command.SEOS_READ_EMU_DATA, None)
         resp.parsed = {}

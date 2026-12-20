@@ -9,6 +9,7 @@ This project uses the changelog in accordance with [keepchangelog](http://keepac
  - Added button functions to toggle polling and enter DFU mode, and configurable A+B long-press soft reboot
  - Added device commands 1044-1051 for polling enable/interval, A+B reboot enable, and per-slot polling skip
  - Added firmware build workflow using the official Docker builder image for ultra and lite targets, with tagged release publishing and `releases/` assets for the GUI jsDelivr update channel
+ - Bumped firmware settings to v9 to avoid the official post-v2.3.0 v8 layout (`ble_advertising_enable`) and migrate v8/v7 layouts safely
 
 ## [v2.3.0][2026-10-24]
  - Added Farpointe/Pyramid LF protocol support: read and emulate (FSK2a, RF/50)

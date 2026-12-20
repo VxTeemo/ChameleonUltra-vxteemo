@@ -142,21 +142,22 @@ void settings_migrate(void) {
 
         case 6:
             settings_init_long_press_threshold_config();
+            settings_init_polling_config();
+            settings_init_ab_reboot_config();
+            settings_update_version_for_config();
+            break;
 
         case 7:
-            if (config.version == 7) {
-                settings_migrate_v7_polling_config();
-            } else {
-                settings_init_polling_config();
-                settings_init_ab_reboot_config();
-            }
+            settings_migrate_v7_polling_config();
+            settings_update_version_for_config();
+            break;
 
-            /*
-             * Add new migration steps ABOVE THIS COMMENT
-             * `settings_update_version_for_config()` and `break` statements should only be used on the last migration step, all the previous steps must fall
-             * through to the next case.
-             */
-
+        case 8:
+            // Official main after v2.3.0 used version 8 with
+            // ble_advertising_enable in bit 3 (reused here for polling_enable).
+            // Keep long_press_threshold and initialize the fork fields.
+            settings_init_polling_config();
+            settings_init_ab_reboot_config();
             settings_update_version_for_config();
             break;
         default:

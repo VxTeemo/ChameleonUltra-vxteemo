@@ -5,7 +5,7 @@
 
 #include "utils.h"
 
-#define SETTINGS_CURRENT_VERSION 8
+#define SETTINGS_CURRENT_VERSION 9
 #define SETTINGS_SLEEP_TIMEOUT_DEFAULT_S 8   // default wake timeout in seconds (matches SLEEP_DELAY_MS_BUTTON_WAKEUP)
 #define SETTINGS_SLEEP_TIMEOUT_MIN_S      5
 #define SETTINGS_SLEEP_TIMEOUT_MAX_S      60
@@ -50,8 +50,8 @@ typedef struct ALIGN_U32 {
     // 1 byte
     uint8_t animation_config : 2;
     uint8_t ble_pairing_enable : 1;
-    uint8_t polling_enable : 1;   // add on version8: auto slot polling switch
-    uint8_t ab_reboot_enable : 1; // add on version8: A+B long-press soft reboot
+    uint8_t polling_enable : 1;   // add on version9: auto slot polling switch
+    uint8_t ab_reboot_enable : 1; // add on version9: A+B long-press soft reboot
     uint8_t reserved0 : 3;        // If you are add switch field, reallocating me.
 
     // 1 byte
@@ -71,7 +71,7 @@ typedef struct ALIGN_U32 {
     // 2 bytes (add on version7)
     uint16_t long_press_threshold; // long button press threshold in ms
 
-    // 2 bytes (add on version8)
+    // 2 bytes (add on version9)
     uint16_t polling_interval_ms; // polling switch interval in ms
 
     /*

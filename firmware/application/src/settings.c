@@ -4,6 +4,7 @@
 #include "settings.h"
 #include "fds_ids.h"
 #include "fds_util.h"
+#include "tag_emulation.h"
 
 #define NRF_LOG_MODULE_NAME settings
 #include "nrf_log.h"
@@ -15,6 +16,7 @@ NRF_LOG_MODULE_REGISTER();
 static settings_data_t config;
 static uint16_t m_config_crc;
 static bool m_ble_pairing_enable_first_load_value;
+STATIC_ASSERT(sizeof(settings_data_t) == 16);
 
 static void update_config_crc(void) {
     calc_14a_crc_lut((uint8_t *)&config, sizeof(config), (uint8_t *)&m_config_crc);
@@ -63,6 +65,47 @@ void settings_init_long_press_threshold_config(void) {
     config.long_press_threshold = SETTINGS_LONG_PRESS_THRESHOLD_DEFAULT_MS;
 }
 
+// add on version8
+static void settings_init_polling_config(void) {
+    config.polling_enable = false;
+    config.polling_interval_ms = SETTINGS_POLLING_INTERVAL_DEFAULT_MS;
+}
+
+static void settings_init_ab_reboot_config(void) {
+    config.ab_reboot_enable = true;
+}
+
+// Fork firmware (v2.2.0-mazha0309) also stored a version 7 settings record but
+// with a different layout. Its tag slot config was migrated to version 9, so
+// use that record's version to decide how to interpret the old v7 settings.
+static bool settings_prev_fork_slot_config_v9(void) {
+    tag_slot_config_t slot_config;
+    uint16_t length = sizeof(slot_config);
+    if (!fds_read_sync(FDS_EMULATION_CONFIG_FILE_ID, FDS_EMULATION_CONFIG_RECORD_KEY, &length, (uint8_t *)&slot_config)) {
+        return false;
+    }
+    return (length >= sizeof(slot_config.version)) && (slot_config.version == 9);
+}
+
+static void settings_migrate_v7_polling_config(void) {
+    if (settings_prev_fork_slot_config_v9()) {
+        // Fork v7 layout: its polling_interval_ms occupied the offset now used
+        // by long_press_threshold, and its flags use the same bit positions.
+        uint16_t fork_interval_ms = config.long_press_threshold;
+        bool fork_polling_enable = config.polling_enable;
+        bool fork_ab_reboot_enable = config.ab_reboot_enable;
+
+        settings_init_long_press_threshold_config();
+        settings_set_polling_interval_ms(fork_interval_ms);
+        config.polling_enable = fork_polling_enable;
+        config.ab_reboot_enable = fork_ab_reboot_enable;
+    } else {
+        // Upstream v7 layout: keep long_press_threshold, initialize new fields.
+        settings_init_polling_config();
+        settings_init_ab_reboot_config();
+    }
+}
+
 void settings_init_config(void) {
     settings_update_version_for_config();
     config.animation_config = SettingsAnimationModeFull; // add on version1
@@ -72,6 +115,8 @@ void settings_init_config(void) {
     settings_init_ble_pairing_enable_config();
     settings_init_sleep_timeout_config();
     settings_init_long_press_threshold_config();
+    settings_init_polling_config();
+    settings_init_ab_reboot_config();
 }
 
 void settings_migrate(void) {
@@ -97,6 +142,14 @@ void settings_migrate(void) {
 
         case 6:
             settings_init_long_press_threshold_config();
+
+        case 7:
+            if (config.version == 7) {
+                settings_migrate_v7_polling_config();
+            } else {
+                settings_init_polling_config();
+                settings_init_ab_reboot_config();
+            }
 
             /*
              * Add new migration steps ABOVE THIS COMMENT
@@ -327,4 +380,38 @@ void settings_set_long_press_threshold(uint16_t duration) {
         duration = SETTINGS_LONG_PRESS_THRESHOLD_MIN_MS;
     }
     config.long_press_threshold = duration;
+}
+
+bool settings_get_polling_enable(void) {
+    return config.polling_enable;
+}
+
+void settings_set_polling_enable(bool enable) {
+    config.polling_enable = enable;
+}
+
+uint16_t settings_get_polling_interval_ms(void) {
+    uint16_t ms = config.polling_interval_ms;
+    if (ms < SETTINGS_POLLING_INTERVAL_MIN_MS || ms > SETTINGS_POLLING_INTERVAL_MAX_MS) {
+        return SETTINGS_POLLING_INTERVAL_DEFAULT_MS;
+    }
+    return ms;
+}
+
+void settings_set_polling_interval_ms(uint16_t ms) {
+    if (ms < SETTINGS_POLLING_INTERVAL_MIN_MS) {
+        ms = SETTINGS_POLLING_INTERVAL_MIN_MS;
+    }
+    if (ms > SETTINGS_POLLING_INTERVAL_MAX_MS) {
+        ms = SETTINGS_POLLING_INTERVAL_MAX_MS;
+    }
+    config.polling_interval_ms = ms;
+}
+
+bool settings_get_ab_reboot_enable(void) {
+    return config.ab_reboot_enable;
+}
+
+void settings_set_ab_reboot_enable(bool enable) {
+    config.ab_reboot_enable = enable;
 }

@@ -1,0 +1,46 @@
+name: Firmware build (Docker)
+
+on:
+  workflow_dispatch:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build_firmware:
+    name: Build ${{ matrix.device_type }} firmware
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        device_type: [ultra, lite]
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Build firmware (Docker)
+        run: |
+          docker run --rm -v "$PWD:/workdir:rw" \
+            -e CURRENT_DEVICE_TYPE=${{ matrix.device_type }} \
+            ghcr.io/rfidresearchgroup/chameleonultra-fw-builder:main \
+            bash ./firmware/build.sh
+
+      - name: Show build artifacts
+        run: |
+          ls -la firmware/objects/*.zip
+          unzip -l firmware/objects/${{ matrix.device_type }}-dfu-app.zip
+          unzip -l firmware/objects/${{ matrix.device_type }}-dfu-full.zip
+
+      - name: Upload firmware artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: chameleon-${{ matrix.device_type }}-firmware
+          path: |
+            firmware/objects/${{ matrix.device_type }}-dfu-app.zip
+            firmware/objects/${{ matrix.device_type }}-dfu-full.zip
+            firmware/objects/${{ matrix.device_type }}-binaries.zip
+          if-no-files-found: error

@@ -51,6 +51,14 @@
 #define DATA_CMD_GET_LONG_PRESS_THRESHOLD       (1041)
 #define DATA_CMD_SET_LONG_PRESS_THRESHOLD       (1042)
 #define DATA_CMD_GET_BATTERY_INFO_EX            (1043)
+#define DATA_CMD_GET_POLLING_ENABLE             (1044)
+#define DATA_CMD_SET_POLLING_ENABLE             (1045)
+#define DATA_CMD_GET_POLLING_INTERVAL           (1046)
+#define DATA_CMD_SET_POLLING_INTERVAL           (1047)
+#define DATA_CMD_GET_AB_REBOOT_ENABLE           (1048)
+#define DATA_CMD_SET_AB_REBOOT_ENABLE           (1049)
+#define DATA_CMD_GET_SLOT_POLLING_SKIP          (1050)
+#define DATA_CMD_SET_SLOT_POLLING_SKIP          (1051)
 
 //
 // ******************************************************************

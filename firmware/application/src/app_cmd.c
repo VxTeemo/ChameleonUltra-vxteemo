@@ -15,6 +15,7 @@
 #include "settings.h"
 #include "delayed_reset.h"
 #include "netdata.h"
+#include "polling.h"
 #if defined(PROJECT_CHAMELEON_ULTRA)
 #include "bsp_wdt.h"
 #include "lf_reader_generic.h"
@@ -272,6 +273,86 @@ static data_frame_tx_t *cmd_processor_set_long_press_threshold(uint16_t cmd, uin
     // Unpack uint16_t from data (assuming big-endian/network byte order)
     uint16_t duration = ((uint16_t)data[0] << 8) | data[1];
     settings_set_long_press_threshold(duration);
+    return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
+}
+
+static data_frame_tx_t *cmd_processor_get_polling_enable(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    uint8_t payload = settings_get_polling_enable() ? 1 : 0;
+    return data_frame_make(cmd, STATUS_SUCCESS, sizeof(payload), &payload);
+}
+
+static data_frame_tx_t *cmd_processor_set_polling_enable(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length != 1 || data[0] > 1) {
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    }
+    settings_set_polling_enable(data[0] == 1);
+    settings_save_config();
+    if (data[0] == 1) {
+        polling_start();
+    } else {
+        polling_stop();
+    }
+    return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
+}
+
+static data_frame_tx_t *cmd_processor_get_polling_interval(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    uint8_t payload[2];
+    uint16_t interval = settings_get_polling_interval_ms();
+    payload[0] = (uint8_t)(interval >> 8);
+    payload[1] = (uint8_t)(interval & 0xFF);
+    return data_frame_make(cmd, STATUS_SUCCESS, sizeof(payload), payload);
+}
+
+static data_frame_tx_t *cmd_processor_set_polling_interval(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length != 2) {
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    }
+    uint16_t interval = ((uint16_t)data[0] << 8) | data[1];
+    if (interval < SETTINGS_POLLING_INTERVAL_MIN_MS || interval > SETTINGS_POLLING_INTERVAL_MAX_MS) {
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    }
+    settings_set_polling_interval_ms(interval);
+    settings_save_config();
+    polling_start();   // restart with new interval
+    return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
+}
+
+static data_frame_tx_t *cmd_processor_get_ab_reboot_enable(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    uint8_t payload = settings_get_ab_reboot_enable() ? 1 : 0;
+    return data_frame_make(cmd, STATUS_SUCCESS, sizeof(payload), &payload);
+}
+
+static data_frame_tx_t *cmd_processor_set_ab_reboot_enable(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length != 1 || data[0] > 1) {
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    }
+    settings_set_ab_reboot_enable(data[0] == 1);
+    settings_save_config();
+    return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
+}
+
+static data_frame_tx_t *cmd_processor_get_slot_polling_skip(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    uint8_t payload[2];
+    uint16_t mask = 0;
+    for (uint8_t slot = 0; slot < TAG_MAX_SLOT_NUM; slot++) {
+        if (tag_emulation_slot_polling_skip(slot)) {
+            mask |= (1 << slot);
+        }
+    }
+    payload[0] = (uint8_t)(mask >> 8);
+    payload[1] = (uint8_t)(mask & 0xFF);
+    return data_frame_make(cmd, STATUS_SUCCESS, sizeof(payload), payload);
+}
+
+static data_frame_tx_t *cmd_processor_set_slot_polling_skip(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length != 2) {
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    }
+    uint16_t mask = ((uint16_t)data[0] << 8) | data[1];
+    for (uint8_t slot = 0; slot < TAG_MAX_SLOT_NUM; slot++) {
+        tag_emulation_slot_set_polling_skip(slot, ((mask >> slot) & 1) != 0);
+    }
+    tag_emulation_save_config();
     return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
 }
 
@@ -1226,10 +1307,10 @@ static data_frame_tx_t *cmd_processor_get_slot_info(uint16_t cmd, uint16_t statu
     struct {
         uint16_t hf_tag_type;
         uint16_t lf_tag_type;
-    } PACKED payload[8];
+    } PACKED payload[TAG_MAX_SLOT_NUM];
 
     tag_slot_specific_type_t tag_types;
-    for (uint8_t slot = 0; slot < 8; slot++) {
+    for (uint8_t slot = 0; slot < TAG_MAX_SLOT_NUM; slot++) {
         tag_emulation_get_specific_types_by_slot(slot, &tag_types);
         payload[slot].hf_tag_type = U16HTONS(tag_types.tag_hf);
         payload[slot].lf_tag_type = U16HTONS(tag_types.tag_lf);
@@ -1879,7 +1960,7 @@ static data_frame_tx_t *cmd_processor_get_slot_tag_nick(uint16_t cmd, uint16_t s
 }
 
 static data_frame_tx_t *cmd_processor_get_all_slot_nicks(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
-    uint8_t response_buffer[TAG_MAX_SLOT_NUM * 2 * 37]; // Max possible size: 8 slots * 2 sense types * (1 byte length + 36 bytes nick)
+    uint8_t response_buffer[TAG_MAX_SLOT_NUM * 2 * 37]; // Max possible size: 16 slots * 2 sense types * (1 byte length + 36 bytes nick)
     uint16_t response_length = 0;
 
     for (uint8_t slot = 0; slot < TAG_MAX_SLOT_NUM; slot++) {
@@ -2028,8 +2109,8 @@ static data_frame_tx_t *cmd_processor_get_enabled_slots(uint16_t cmd, uint16_t s
     struct {
         uint8_t enabled_hf;
         uint8_t enabled_lf;
-    } PACKED payload[8];
-    for (uint8_t slot = 0; slot < 8; slot++) {
+    } PACKED payload[TAG_MAX_SLOT_NUM];
+    for (uint8_t slot = 0; slot < TAG_MAX_SLOT_NUM; slot++) {
         payload[slot].enabled_hf = is_slot_enabled(slot, TAG_SENSE_HF);
         payload[slot].enabled_lf = is_slot_enabled(slot, TAG_SENSE_LF);
     }
@@ -3265,6 +3346,14 @@ static cmd_data_map_t m_data_cmd_map[] = {
     {    DATA_CMD_GET_ALL_SLOT_NICKS,           NULL,                        cmd_processor_get_all_slot_nicks,            NULL                   },
     {    DATA_CMD_GET_LONG_PRESS_THRESHOLD,     NULL,                        cmd_processor_get_long_press_threshold,      NULL                   },
     {    DATA_CMD_SET_LONG_PRESS_THRESHOLD,     NULL,                        cmd_processor_set_long_press_threshold,      NULL                   },
+    {    DATA_CMD_GET_POLLING_ENABLE,           NULL,                        cmd_processor_get_polling_enable,            NULL                   },
+    {    DATA_CMD_SET_POLLING_ENABLE,           NULL,                        cmd_processor_set_polling_enable,            NULL                   },
+    {    DATA_CMD_GET_POLLING_INTERVAL,         NULL,                        cmd_processor_get_polling_interval,          NULL                   },
+    {    DATA_CMD_SET_POLLING_INTERVAL,         NULL,                        cmd_processor_set_polling_interval,          NULL                   },
+    {    DATA_CMD_GET_AB_REBOOT_ENABLE,         NULL,                        cmd_processor_get_ab_reboot_enable,          NULL                   },
+    {    DATA_CMD_SET_AB_REBOOT_ENABLE,         NULL,                        cmd_processor_set_ab_reboot_enable,          NULL                   },
+    {    DATA_CMD_GET_SLOT_POLLING_SKIP,        NULL,                        cmd_processor_get_slot_polling_skip,         NULL                   },
+    {    DATA_CMD_SET_SLOT_POLLING_SKIP,        NULL,                        cmd_processor_set_slot_polling_skip,         NULL                   },
 
 #if defined(PROJECT_CHAMELEON_ULTRA)
 

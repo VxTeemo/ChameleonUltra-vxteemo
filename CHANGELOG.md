@@ -3,6 +3,12 @@ All notable changes to this project will be documented in this file.
 This project uses the changelog in accordance with [keepchangelog](http://keepachangelog.com/). Please use this to write notable changes, which is not the same as git commit log...
 
 ## [unreleased][unreleased]
+ - Added 16 card slots (slot configuration v9) with automatic migration from v0-v8, persistent slot data/name mappings for slots 9-16, and 16-slot responses for `GET_SLOT_INFO`/`GET_ENABLED_SLOTS`
+ - Added mixed-color LED indication for high-half slots 9-16 (yellow=dual, cyan=HF, magenta=LF) mapped onto the 8 physical LEDs
+ - Added field-triggered automatic slot polling with configurable 100-5000 ms interval, per-slot polling skip mask, original-slot restore after field loss, and button/LED feedback
+ - Added button functions to toggle polling and enter DFU mode, and configurable A+B long-press soft reboot
+ - Added device commands 1044-1051 for polling enable/interval, A+B reboot enable, and per-slot polling skip
+ - Added firmware build workflow using the official Docker builder image for ultra and lite targets
 
 ## [v2.3.0][2026-10-24]
  - Added Farpointe/Pyramid LF protocol support: read and emulate (FSK2a, RF/50)

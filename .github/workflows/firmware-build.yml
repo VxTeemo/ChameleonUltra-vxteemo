@@ -44,3 +44,49 @@ jobs:
             firmware/objects/${{ matrix.device_type }}-dfu-full.zip
             firmware/objects/${{ matrix.device_type }}-binaries.zip
           if-no-files-found: error
+
+  release:
+    name: Publish tagged release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build_firmware
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Download ultra firmware artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: chameleon-ultra-firmware
+          path: artifacts/ultra
+
+      - name: Download lite firmware artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: chameleon-lite-firmware
+          path: artifacts/lite
+
+      - name: Upload release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            artifacts/ultra/ultra-dfu-app.zip
+            artifacts/ultra/ultra-dfu-full.zip
+            artifacts/lite/lite-dfu-app.zip
+            artifacts/lite/lite-dfu-full.zip
+
+      - name: Update releases/ on main for jsDelivr
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p releases
+          cp artifacts/ultra/ultra-dfu-app.zip releases/ultra-dfu-app.zip
+          echo "${GITHUB_REF_NAME}" > releases/version.txt
+          git add -f releases/
+          git commit -m "chore: update firmware package (${GITHUB_REF_NAME})" || echo "nothing to commit"
+          git push origin main

@@ -8,7 +8,7 @@ This project uses the changelog in accordance with [keepchangelog](http://keepac
  - Added field-triggered automatic slot polling with configurable 100-5000 ms interval, per-slot polling skip mask, original-slot restore after field loss, and button/LED feedback
  - Added button functions to toggle polling and enter DFU mode, and configurable A+B long-press soft reboot
  - Added device commands 1044-1051 for polling enable/interval, A+B reboot enable, and per-slot polling skip
- - Added firmware build workflow using the official Docker builder image for ultra and lite targets
+ - Added firmware build workflow using the official Docker builder image for ultra and lite targets, with tagged release publishing and `releases/` assets for the GUI jsDelivr update channel
 
 ## [v2.3.0][2026-10-24]
  - Added Farpointe/Pyramid LF protocol support: read and emulate (FSK2a, RF/50)
